@@ -23,6 +23,7 @@ import ollama
 import pytest
 from tenacity import wait_none
 
+from lightrag.exceptions import APIConnectionError, APITimeoutError, RateLimitError
 from lightrag.llm.ollama import _ollama_model_if_cache, ollama_embed
 
 pytestmark = pytest.mark.offline
@@ -170,4 +171,42 @@ async def test_client_error_response_is_not_retried(entry, status_code):
         await _run(entry, fake_client)
 
     assert excinfo.value.status_code == status_code
+    assert calls["count"] == 1
+
+
+def _lightrag_sdk_style_errors():
+    """``lightrag.exceptions`` mirrors the *OpenAI SDK's* exception shapes for
+    the bindings (openai.py) that import those same names from ``openai``
+    itself. The installed ``ollama`` client (see module docstring) never
+    raises them -- it only ever raises ``ollama.ResponseError``, the builtin
+    ``ConnectionError``, or an unwrapped httpx transport exception. A
+    predicate keyed on these names is therefore inert for this binding.
+    """
+    request = httpx.Request("POST", "http://127.0.0.1:11434/api/chat")
+    response = httpx.Response(429, request=request)
+    return [
+        pytest.param(
+            RateLimitError("rate limited", response=response, body=None),
+            id="rate-limit-error",
+        ),
+        pytest.param(APIConnectionError(request=request), id="api-connection-error"),
+        pytest.param(APITimeoutError(request=request), id="api-timeout-error"),
+    ]
+
+
+@pytest.mark.parametrize("error", _lightrag_sdk_style_errors())
+async def test_lightrag_exceptions_types_are_not_retried(error):
+    """The chat retry decorator's own comment claims "Same transient set as
+    ollama_embed", but it also listed ``RateLimitError`` / ``APIConnectionError``
+    / ``APITimeoutError`` -- types ``ollama_embed``'s decorator does not carry
+    and the ``ollama`` package never raises (see
+    ``_lightrag_sdk_style_errors``). Pins that the chat decorator's retryable
+    set is actually the one it claims: real Ollama transport/response errors
+    only, not every binding's exception vocabulary.
+    """
+    fake_client, calls = _make_flaky_client(error, failures=10)
+
+    with pytest.raises(type(error)):
+        await _run("chat", fake_client)
+
     assert calls["count"] == 1

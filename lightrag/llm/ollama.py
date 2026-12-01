@@ -19,11 +19,6 @@ from tenacity import (
     retry_if_exception,
     retry_if_exception_type,
 )
-from lightrag.exceptions import (
-    APIConnectionError,
-    RateLimitError,
-    APITimeoutError,
-)
 from lightrag.api import __api_version__
 
 import numpy as np
@@ -250,12 +245,15 @@ def _is_retryable_ollama_response_error(exc: BaseException) -> bool:
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=4, max=10),
     # Same transient set as ollama_embed: see _RETRYABLE_OLLAMA_TRANSPORT_ERRORS
-    # and _is_retryable_ollama_response_error.
+    # and _is_retryable_ollama_response_error. Deliberately NOT
+    # lightrag.exceptions.RateLimitError / APIConnectionError / APITimeoutError
+    # -- those mirror the *openai* SDK's own exception types for bindings
+    # (openai.py) that import them from `openai` directly. The installed
+    # `ollama` package never raises them (it raises ollama.ResponseError, the
+    # builtin ConnectionError, or an unwrapped httpx transport exception), so
+    # including them here only made the predicate look broader than it is.
     retry=(
-        retry_if_exception_type(
-            (RateLimitError, APIConnectionError, APITimeoutError)
-            + _RETRYABLE_OLLAMA_TRANSPORT_ERRORS
-        )
+        retry_if_exception_type(_RETRYABLE_OLLAMA_TRANSPORT_ERRORS)
         | retry_if_exception(_is_retryable_ollama_response_error)
     ),
     # Surface the last attempt's own error (e.g. "Failed to connect to
