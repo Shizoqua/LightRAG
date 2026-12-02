@@ -5912,7 +5912,15 @@ class PGVectorStorage(BaseVectorStorage):
                     if k not in ("__id__", "__vector__")
                 }
                 doc["id"] = id
-                doc["created_at"] = int(pending.created_at.timestamp())
+                # pending.created_at is naive but already holds UTC wall-clock
+                # time (see upsert()); .timestamp() on a naive datetime
+                # assumes LOCAL time, which would drift from the post-flush
+                # SQL answer (EXTRACT(EPOCH FROM create_time), itself UTC
+                # with no local conversion) by the host's UTC offset. Attach
+                # tzinfo=utc first so timestamp() reads it the same way.
+                doc["created_at"] = int(
+                    pending.created_at.replace(tzinfo=timezone.utc).timestamp()
+                )
                 return doc
 
         query = (
@@ -5973,7 +5981,13 @@ class PGVectorStorage(BaseVectorStorage):
                         if k not in ("__id__", "__vector__")
                     }
                     doc["id"] = doc_id
-                    doc["created_at"] = int(pending.created_at.timestamp())
+                    # See get_by_id: pending.created_at is naive-but-UTC, so
+                    # tag it explicitly before calling .timestamp() to avoid
+                    # a local-timezone-dependent drift from the post-flush
+                    # SQL (EXTRACT(EPOCH FROM create_time)) answer.
+                    doc["created_at"] = int(
+                        pending.created_at.replace(tzinfo=timezone.utc).timestamp()
+                    )
                     buffered[doc_id] = doc
                     continue
                 remaining.append(doc_id)
