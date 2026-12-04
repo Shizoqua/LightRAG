@@ -577,14 +577,16 @@ from lightrag.llm.azure_openai import azure_openai_complete_if_cache, azure_open
 async def llm_model_func(
     prompt, system_prompt=None, history_messages=[], keyword_extraction=False, **kwargs
 ) -> str:
+    # `model` is the Azure *deployment* name, not a model name; it can also
+    # come from the AZURE_OPENAI_DEPLOYMENT env var instead of this argument.
     return await azure_openai_complete_if_cache(
+        os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME"),
         prompt,
         system_prompt=system_prompt,
         history_messages=history_messages,
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
+        base_url=os.getenv("AZURE_OPENAI_ENDPOINT"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME"),
         **kwargs
     )
 
@@ -596,10 +598,10 @@ async def llm_model_func(
 async def embedding_func(texts: list[str]) -> np.ndarray:
     return await azure_openai_embed.func(
         texts,
+        model=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME"),
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
+        base_url=os.getenv("AZURE_OPENAI_ENDPOINT"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        deployment_name=os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME")
     )
 
 rag = LightRAG(
