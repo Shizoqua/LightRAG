@@ -5249,6 +5249,30 @@ def _resolve_response_type(response_type: str | None) -> str:
     return _DEFAULT_RESPONSE_TYPE
 
 
+def _render_conversation_history_preview(
+    conversation_history: list[dict[str, str]] | None,
+) -> str:
+    """Render ``conversation_history`` for the ``only_need_prompt`` preview.
+
+    ``only_need_prompt`` exists to preview the exact request a live query would
+    send (see the token-budget comment in ``_build_query_context`` and
+    docs/ProgramingWithCore.md's "preview the real request" note), and
+    ``conversation_history`` becomes real ``history_messages`` turns ahead of
+    the final user message at the live call site below. Leaving it out of the
+    preview would make ``only_need_prompt`` under-report a request that does
+    carry history, the same failure the token-budget comment calls out for
+    chunk counts. An empty/``None`` history returns ``""`` so the preview is
+    byte-identical to before this existed.
+    """
+    if not conversation_history:
+        return ""
+    history_lines = "\n".join(
+        f"[{message.get('role', 'user')}] {message.get('content', '')}"
+        for message in conversation_history
+    )
+    return "\n\n".join(["---Conversation History---", history_lines])
+
+
 async def kg_query(
     query: str,
     knowledge_graph_inst: BaseGraphStorage,
@@ -5389,7 +5413,14 @@ async def kg_query(
     user_query = query
 
     if query_param.only_need_prompt:
-        prompt_content = "\n\n".join([sys_prompt, "---User Query---", user_query])
+        history_preview = _render_conversation_history_preview(
+            query_param.conversation_history
+        )
+        prompt_content = "\n\n".join(
+            [sys_prompt]
+            + ([history_preview] if history_preview else [])
+            + ["---User Query---", user_query]
+        )
         return QueryResult(
             content=prompt_content,
             raw_data=context_result.raw_data,
@@ -8109,7 +8140,14 @@ async def naive_query(
     user_query = query
 
     if query_param.only_need_prompt:
-        prompt_content = "\n\n".join([sys_prompt, "---User Query---", user_query])
+        history_preview = _render_conversation_history_preview(
+            query_param.conversation_history
+        )
+        prompt_content = "\n\n".join(
+            [sys_prompt]
+            + ([history_preview] if history_preview else [])
+            + ["---User Query---", user_query]
+        )
         return QueryResult(
             content=prompt_content, raw_data=raw_data, llm_generated=False
         )
