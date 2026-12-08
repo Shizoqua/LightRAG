@@ -307,6 +307,13 @@ def create_graph_routes(rag, api_key: Optional[str] = None):
 
         Returns:
             Dict[str, List[str]]: Knowledge graph for label
+
+        Note:
+            ``label`` is resolved the same way ``GET /graph/entity/exists``
+            resolves ``name`` (see ``resolve_entity_name_for_lookup``), so the
+            exact spelling a client just received back from
+            ``POST /graph/entity/create`` -- not only the stored,
+            extraction-normalized one -- finds the node's subgraph here too.
         """
         try:
             # Log the label parameter to check for leading spaces
@@ -314,8 +321,17 @@ def create_graph_routes(rag, api_key: Optional[str] = None):
                 f"get_knowledge_graph called with label: '{label}' (length: {len(label)}, repr: {repr(label)})"
             )
 
+            # Same resolution as the write paths and GET /graph/entity/exists,
+            # so a starting-node spelling that `exists` reports as found
+            # addresses the same node here instead of silently returning an
+            # empty graph. "*" (the whole-graph sentinel) normalizes to
+            # itself and is unaffected.
+            resolved_label = await resolve_entity_name_for_lookup(
+                rag.chunk_entity_relation_graph, label
+            )
+
             return await rag.get_knowledge_graph(
-                node_label=label,
+                node_label=resolved_label,
                 max_depth=max_depth,
                 max_nodes=max_nodes,
             )

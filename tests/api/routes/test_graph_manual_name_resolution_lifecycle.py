@@ -301,6 +301,53 @@ async def test_names_that_normalize_to_nothing_are_client_errors(rag, client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("raw, stored", _RAW_TO_STORED)
+async def test_get_graphs_resolves_the_same_raw_spelling_as_entity_exists(
+    rag, client, raw, stored
+):
+    """``GET /graphs?label=`` must find the node the caller just created.
+
+    ``POST /graph/entity/create`` stores the extraction-normalized name and
+    hands it back in the response; ``GET /graph/entity/exists`` resolves a
+    caller's raw spelling to that stored node (see the module docstring).
+    ``GET /graphs`` is the other read path a client uses with the very same
+    raw spelling -- to look at the new entity's neighbourhood -- and must
+    resolve it the same way instead of silently answering an empty graph
+    for a node that demonstrably exists.
+    """
+    await _create_entity(client, raw)
+
+    exists = await client.get(
+        "/graph/entity/exists", params={"name": raw}, headers=_HEADERS
+    )
+    assert exists.json() == {"exists": True}
+
+    via_raw = await client.get("/graphs", params={"label": raw}, headers=_HEADERS)
+    assert via_raw.status_code == 200, via_raw.text
+    via_stored = await client.get("/graphs", params={"label": stored}, headers=_HEADERS)
+    assert via_stored.status_code == 200, via_stored.text
+
+    node_ids_via_raw = {node["id"] for node in via_raw.json()["nodes"]}
+    node_ids_via_stored = {node["id"] for node in via_stored.json()["nodes"]}
+    assert node_ids_via_raw == {stored}
+    assert node_ids_via_raw == node_ids_via_stored
+
+
+@pytest.mark.asyncio
+async def test_get_graphs_wildcard_label_is_unaffected_by_resolution(rag, client):
+    """The "*" whole-graph sentinel normalizes to itself, so resolving the
+    label before the lookup must not change its meaning."""
+    await _create_entity(client, "A")
+    await _create_entity(client, "B")
+
+    response = await client.get("/graphs", params={"label": "*"}, headers=_HEADERS)
+
+    assert response.status_code == 200, response.text
+    node_ids = {node["id"] for node in response.json()["nodes"]}
+    assert node_ids == {"A", "B"}
+
+
+@pytest.mark.asyncio
 async def test_non_string_names_are_refused_without_raising(rag):
     """The core delete API reports through ``DeletionResult``; a non-string
     endpoint used to escape as ``TypeError`` from the ordering comparison."""
