@@ -969,7 +969,24 @@ class NanoVectorDBStorage(BaseVectorStorage):
         it. Use the read-your-writes paths (``get_by_id`` / ``get_by_ids`` /
         ``get_vectors_by_ids``, which consult both buffers) or flush first.
         Matches the contract documented for the other buffering backends.
+
+        A non-positive ``top_k`` is answered here, before the embedding call
+        or the client: ``nano_vectordb``'s ``_cosine_query`` picks its slice
+        with ``np.argsort(scores)[-top_k:]``, and ``-0`` is still ``0`` in
+        both Python and NumPy, so ``top_k=0`` asks it for "the last zero
+        elements" and gets the WHOLE sorted array instead -- every row in
+        the store, unfiltered by rank, though still passed through the
+        cosine threshold. A negative ``top_k`` is no better: ``[-(-1):]`` is
+        ``[1:]``, which drops the single best match and returns the rest.
+        Every other query-capable backend answers "no rows" for a
+        non-positive k through its native API (Faiss's own ``index.search``,
+        the SQL ``LIMIT`` the Postgres backend issues, Milvus/Qdrant's own
+        top-k parameter); this guard gives Nano the same contract instead of
+        silently inverting what the caller asked for.
         """
+        if top_k <= 0:
+            return []
+
         # Use provided embedding or compute it
         if query_embedding is not None:
             embedding = query_embedding
