@@ -26,6 +26,7 @@ import base64
 import asyncio
 import json
 import logging
+import mimetypes
 import struct
 import zlib
 from pathlib import Path
@@ -59,6 +60,14 @@ def _png_bytes(width: int, height: int) -> bytes:
     )
     iend = b"\x00\x00\x00\x00IEND\xaeB`\x82"
     return signature + ihdr + idat + iend
+
+
+def _webp_bytes(width: int, height: int) -> bytes:
+    """Build a lossless (VP8L) WebP header with the given dimensions."""
+    bits = (width - 1) | ((height - 1) << 14)
+    payload = b"\x2f" + struct.pack("<I", bits) + b"\x00" * 16
+    body = b"WEBP" + b"VP8L" + struct.pack("<I", len(payload)) + payload
+    return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
 PNG_BYTES = _png_bytes(64, 64)
@@ -140,12 +149,16 @@ def _build_rag(
     )
 
 
-def _write_sidecar_fixtures(tmp_path: Path) -> tuple[str, dict, Path]:
+def _write_sidecar_fixtures(
+    tmp_path: Path,
+    image_name: str = "fig1.png",
+    image_bytes: bytes = PNG_BYTES,
+) -> tuple[str, dict, Path]:
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
 
-    image_path = parsed_dir / "fig1.png"
-    image_path.write_bytes(PNG_BYTES)
+    image_path = parsed_dir / image_name
+    image_path.write_bytes(image_bytes)
 
     blocks_path = parsed_dir / "doc.blocks.jsonl"
     blocks_path.write_text(
@@ -245,18 +258,34 @@ async def test_vlm_disabled_then_enabled_reprocesses_item(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_vlm_call_carries_image_inputs(tmp_path):
+@pytest.mark.parametrize(
+    ("image_name", "image_bytes", "expected_mime"),
+    [
+        ("fig1.png", PNG_BYTES, "image/png"),
+        ("fig1.webp", _webp_bytes(64, 64), "image/webp"),
+    ],
+)
+async def test_vlm_call_carries_image_inputs(
+    tmp_path, monkeypatch, image_name, image_bytes, expected_mime
+):
     """Sanity check the call kwargs: image_inputs (not legacy `messages`)
     must be present.  The ``_priority`` argument is consumed by the role
     wrapper before reaching the raw model func, so it is not observable on
-    the mock — see ``priority_limit_async_func_call`` in lightrag.utils."""
+    the mock — see ``priority_limit_async_func_call`` in lightrag.utils.
+
+    The declared MIME type follows the image bytes, not the host's extension
+    table: one without a system MIME database (Python < 3.13) does not know
+    ``.webp``, which used to declare a WebP image as ``image/png``."""
+    monkeypatch.setattr(mimetypes, "guess_type", lambda *_a, **_k: (None, None))
     call_log: list[dict] = []
     rag = _build_rag(
         tmp_path, vlm_process_enable=True, vlm_func=_make_vlm_mock(call_log)
     )
     await rag.initialize_storages()
     try:
-        doc_id, parsed_data, _ = _write_sidecar_fixtures(tmp_path)
+        doc_id, parsed_data, _ = _write_sidecar_fixtures(
+            tmp_path, image_name, image_bytes
+        )
         await rag.analyze_multimodal(
             doc_id=doc_id,
             file_path="fixture.pdf",
@@ -266,7 +295,7 @@ async def test_vlm_call_carries_image_inputs(tmp_path):
         assert len(call_log) == 1
         kwargs = call_log[0]["kwargs"]
         assert kwargs.get("stream") is False
-        assert kwargs.get("image_inputs") is not None
+        assert [img["mime_type"] for img in kwargs["image_inputs"]] == [expected_mime]
         assert kwargs.get("response_format") == {"type": "json_object"}
         assert "messages" not in kwargs
         # _priority is consumed by the wrapper (see lightrag.utils

@@ -16,7 +16,6 @@ import base64
 import inspect
 import json
 
-import mimetypes
 import threading
 import time
 import traceback
@@ -7436,17 +7435,20 @@ class _PipelineMixin:
                         ),
                         None,
                     )
-                mime, _ = mimetypes.guess_type(str(candidate))
-                mime = mime or "image/png"
                 img_payload = {
                     "base64": base64.b64encode(raw).decode("ascii"),
-                    "mime_type": mime,
                     "source_id": item_id,
                     "source_file": str(candidate),
                     "modality": "image",
                     "doc_id": doc_id,
                 }
                 normalized_images = normalize_image_inputs([img_payload])
+                # Declare the type the bytes carry, which normalize_image_inputs
+                # sniffs when the payload declares none. The host's
+                # extension table is not a stable source: without a system
+                # MIME database, Python < 3.13 does not know ``.webp``, and a
+                # WebP image was declared ``image/png`` to the provider.
+                img_payload["mime_type"] = normalized_images[0].mime_type
                 prompt = MULTIMODAL_PROMPTS["image_analysis"].format(
                     language=language,
                     content="",
