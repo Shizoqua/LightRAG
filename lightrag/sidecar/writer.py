@@ -422,7 +422,9 @@ def _materialize_assets(
 
     Collision policy: if two specs map to the same target name, the second
     gets a ``-2``, ``-3``, ... suffix on the stem. We never overwrite a file
-    we've already produced.
+    we've already produced. Names that differ only in letter case count as
+    the same name: on a case-insensitive filesystem (macOS, Windows) they
+    open one file, so the second write would replace the first image.
     """
     if not assets:
         return {}
@@ -487,23 +489,28 @@ def _materialize_assets(
                 type(spec.source).__name__,
             )
             continue
-        used_names.add(target_name)
+        used_names.add(target_name.casefold())
         out[spec.ref] = target_name
 
     return out
 
 
 def _allocate_unique_name(suggested: str, used: set[str]) -> str:
-    """Make ``suggested`` unique within ``used``: ``foo.png`` → ``foo-2.png``."""
+    """Make ``suggested`` unique within ``used``: ``foo.png`` → ``foo-2.png``.
+
+    ``used`` holds the ``str.casefold()`` of every name already taken, so
+    ``Foo.png`` after ``foo.png`` also gets a suffix; add the casefold of the
+    returned name to it.
+    """
     suggested = safe_asset_filename(suggested)
-    if suggested not in used:
+    if suggested.casefold() not in used:
         return suggested
     stem = Path(suggested).stem
     suffix = Path(suggested).suffix
     n = 2
     while True:
         cand = f"{stem}-{n}{suffix}"
-        if cand not in used:
+        if cand.casefold() not in used:
             return cand
         n += 1
 

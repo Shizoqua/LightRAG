@@ -752,9 +752,18 @@ def test_writer_empty_block_dropped(tmp_path: Path) -> None:
 
 
 @pytest.mark.offline
-def test_writer_asset_name_collision_suffixed(tmp_path: Path) -> None:
-    """Two assets with identical suggested_name → second gets ``-2`` stem
-    suffix; drawings.json paths reflect the actual on-disk names."""
+@pytest.mark.parametrize(
+    "second_name",
+    [
+        "img.png",
+        # Case-only difference: one file on a case-insensitive filesystem
+        # (macOS, Windows), where the second write replaced the first image.
+        "IMG.png",
+    ],
+)
+def test_writer_asset_name_collision_suffixed(tmp_path: Path, second_name: str) -> None:
+    """Two assets whose suggested names open one file → second gets a ``-2``
+    stem suffix; drawings.json paths reflect the actual on-disk names."""
     parsed = tmp_path / "c.parsed"
     ir = IRDoc(
         document_name="c.pdf",
@@ -772,15 +781,18 @@ def test_writer_asset_name_collision_suffixed(tmp_path: Path) -> None:
         ],
         assets=[
             AssetSpec(ref="r1", suggested_name="img.png", source=b"a"),
-            AssetSpec(ref="r2", suggested_name="img.png", source=b"b"),
+            AssetSpec(ref="r2", suggested_name=second_name, source=b"b"),
         ],
     )
     write_sidecar(ir, parsed_dir=parsed, doc_id="doc-1111", engine="mineru")
-    assets = sorted(p.name for p in (parsed / "c.blocks.assets").iterdir())
-    assert assets == ["img-2.png", "img.png"]
+    second = f"{Path(second_name).stem}-2.png"
+    assets_dir = parsed / "c.blocks.assets"
+    assert sorted(p.name for p in assets_dir.iterdir()) == sorted(["img.png", second])
+    assert (assets_dir / "img.png").read_bytes() == b"a"
+    assert (assets_dir / second).read_bytes() == b"b"
     body = _load_jsonl(parsed / "c.blocks.jsonl")[1][0]["content"]
     assert 'path="c.blocks.assets/img.png"' in body
-    assert 'path="c.blocks.assets/img-2.png"' in body
+    assert f'path="c.blocks.assets/{second}"' in body
 
 
 # --- Path-traversal boundary for sidecar asset materialization (PR #3316) ---
