@@ -905,6 +905,15 @@ def _handle_single_entity_extraction(
         return None
 
 
+# The commas an LLM writes between relation keywords instead of ``,``: the
+# fullwidth comma, the ideographic comma (full and halfwidth) and the Arabic
+# comma. The merge and rebuild paths split keywords on ``,`` only, so a list
+# joined by any of these stayed one keyword there and was never deduplicated.
+_RELATION_KEYWORD_SEPARATORS = str.maketrans(
+    {"\uff0c": ",", "\u3001": ",", "\uff64": ",", "\u060c": ","}
+)
+
+
 def _handle_single_relationship_extraction(
     record_attributes: list[str],
     chunk_key: str,
@@ -948,7 +957,7 @@ def _handle_single_relationship_extraction(
         edge_keywords = sanitize_and_normalize_extracted_text(
             record_attributes[3], remove_inner_quotes=True
         )
-        edge_keywords = edge_keywords.replace("，", ",").replace("،", ",")
+        edge_keywords = edge_keywords.translate(_RELATION_KEYWORD_SEPARATORS)
 
         # Process relationship description with same cleaning pipeline
         edge_description = sanitize_and_normalize_extracted_text(
@@ -1260,7 +1269,7 @@ async def _process_json_extraction_result(
                 _json_extraction_field_text(rel_data.get("keywords"), ", "),
                 remove_inner_quotes=True,
             )
-            edge_keywords = edge_keywords.replace("，", ",").replace("،", ",")
+            edge_keywords = edge_keywords.translate(_RELATION_KEYWORD_SEPARATORS)
 
             edge_description = sanitize_and_normalize_extracted_text(
                 _json_extraction_field_text(rel_data.get("description"), "\n"),
