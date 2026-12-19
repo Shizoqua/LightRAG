@@ -999,8 +999,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     # Rerank model configuration
-    args.rerank_model = get_env_value("RERANK_MODEL", None)
-    args.rerank_binding_host = get_env_value("RERANK_BINDING_HOST", None)
+    # A blank value (KEY= in .env/Compose) is unset, so create_app fills in
+    # the binding's default instead of sending an empty model or endpoint.
+    rerank_model = get_env_value("RERANK_MODEL", None)
+    args.rerank_model = rerank_model if _is_set(rerank_model) else None
+    rerank_binding_host = get_env_value("RERANK_BINDING_HOST", None)
+    args.rerank_binding_host = (
+        rerank_binding_host if _is_set(rerank_binding_host) else None
+    )
     args.rerank_binding_api_key = get_env_value("RERANK_BINDING_API_KEY", None)
     # Note: rerank_binding is already set by argparse, no need to override from env
 
