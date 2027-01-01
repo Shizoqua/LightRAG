@@ -1028,7 +1028,7 @@ The parser can produce sidecars for drawings/images, tables, and equations. Anal
 
 `VLM_PROCESS_ENABLE` gates **images only**. Tables and equations are analyzed by the `EXTRACT` role and run regardless of this switch, so `*:native-teP` works without any VLM configured. With `i` enabled and the VLM unavailable, an image that survives the pre-filters (file present, raster format, both sides at least `VLM_MIN_IMAGE_PIXEL`) **fails the document** rather than being skipped — it lands in `FAILED` with `error_msg` "VLM analysis required but VLM role is not available".
 
-Current vision-capable providers are `openai`, `openai_responses`, `azure_openai`, `gemini`, `bedrock`, `ollama`, and `anthropic`; `lollms` is rejected for VLM use. Typical configuration:
+Current vision-capable providers are `openai`, `openai_responses`, `azure_openai`, `gemini`, `bedrock`, and `ollama`; `lollms` is rejected for VLM use. Typical configuration:
 
 ```bash
 VLM_PROCESS_ENABLE=true

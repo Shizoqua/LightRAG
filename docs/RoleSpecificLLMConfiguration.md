@@ -68,7 +68,7 @@ Variable format:
 
 | Variable | Description |
 | --- | --- |
-| `{ROLE}_LLM_BINDING` | Overrides the role provider. `ROLE` can be `EXTRACT`, `KEYWORD`, `QUERY`, or `VLM`. |
+| `{ROLE}_LLM_BINDING` | Overrides the role provider. `ROLE` can be `EXTRACT`, `KEYWORD`, `QUERY`, or `VLM`. Accepts the `LLM_BINDING` values listed above; any other value stops startup. |
 | `{ROLE}_LLM_MODEL` | Overrides the role model name. |
 | `{ROLE}_LLM_BINDING_HOST` | Overrides the role endpoint. |
 | `{ROLE}_LLM_BINDING_API_KEY` | Overrides the role API key. Bedrock does not support it. |
@@ -357,7 +357,7 @@ VLM_LLM_TIMEOUT=240
 
 If VLM uses the same provider and key, `VLM_LLM_BINDING_HOST` and `VLM_LLM_BINDING_API_KEY` can be omitted.
 
-`VLM_PROCESS_ENABLE` governs image/drawing analysis only; tables and equations are analyzed by the `EXTRACT` role whatever its value. It is not a skip switch: when a document has the `i` option and contains an image that passes the pre-filters, `VLM_PROCESS_ENABLE=false` or an unavailable VLM role fails that document rather than skipping the image (see [Failure versus skip](FileProcessingPipeline.md#43-failure-versus-skip)). When `true`, the effective VLM binding (`VLM_LLM_BINDING` if set, otherwise `LLM_BINDING`) must support image inputs. The following providers are vision-capable: `openai`, `openai_responses`, `azure_openai`, `gemini`, `bedrock`, `ollama`, `anthropic`. `lollms` is rejected at startup because it cannot accept image inputs.
+`VLM_PROCESS_ENABLE` governs image/drawing analysis only; tables and equations are analyzed by the `EXTRACT` role whatever its value. It is not a skip switch: when a document has the `i` option and contains an image that passes the pre-filters, `VLM_PROCESS_ENABLE=false` or an unavailable VLM role fails that document rather than skipping the image (see [Failure versus skip](FileProcessingPipeline.md#43-failure-versus-skip)). When `true`, the effective VLM binding (`VLM_LLM_BINDING` if set, otherwise `LLM_BINDING`) must support image inputs. The following providers are vision-capable: `openai`, `openai_responses`, `azure_openai`, `gemini`, `bedrock`, `ollama`. `lollms` is rejected at startup because it cannot accept image inputs.
 
 ### 6. Bedrock Role-Level SigV4 Credentials
 

@@ -108,6 +108,24 @@ def test_role_host_respects_provider_and_explicit_override(
     assert len(warned) == (1 if role_host is None and binding != "openai" else 0)
 
 
+# An unknown role binding has no role function and no default host: without
+# this refusal it ran on the OpenAI client against the Ollama default host.
+@pytest.mark.parametrize("binding", ["opanai", "anthropic", "openai-ollama"])
+def test_role_rejects_unsupported_binding(monkeypatch, binding):
+    import sys
+
+    from lightrag.api.config import parse_args
+
+    monkeypatch.setattr(sys, "argv", ["lightrag-server"])
+    monkeypatch.setenv("LLM_BINDING", "openai")
+    monkeypatch.setenv("QUERY_LLM_BINDING", binding)
+    monkeypatch.setenv("QUERY_LLM_MODEL", "role-specific-model")
+    monkeypatch.setenv("QUERY_LLM_BINDING_API_KEY", "role-key")
+
+    with pytest.raises(SystemExit, match=f"QUERY_LLM_BINDING='{binding}'"):
+        parse_args()
+
+
 @pytest.mark.parametrize(
     (
         "llm_binding",

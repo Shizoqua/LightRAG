@@ -85,6 +85,19 @@ _BINDINGS_IGNORING_LLM_HOST = frozenset({"azure_openai", "voyageai", "jina"})
 # binding in this family may inherit LLM_BINDING_HOST from a sibling LLM binding.
 _OPENAI_HOST_FAMILY = frozenset({"openai", "openai_responses"})
 
+# LLM bindings a role can use. create_app builds a role function for each of
+# these and routes any other value to the OpenAI client, so an unknown
+# {ROLE}_LLM_BINDING must be refused here.
+_ROLE_LLM_BINDINGS = (
+    "lollms",
+    "ollama",
+    "openai",
+    "openai_responses",
+    "azure_openai",
+    "bedrock",
+    "gemini",
+)
+
 
 def _share_llm_host(llm_binding: str, embedding_binding: str) -> bool:
     """Whether an unset EMBEDDING_BINDING_HOST may inherit LLM_BINDING_HOST."""
@@ -862,6 +875,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         role_binding = normalize_binding_name(
             get_env_value(binding_key, None, special_none=True)
         )
+        if role_binding and role_binding not in _ROLE_LLM_BINDINGS:
+            raise SystemExit(
+                f"Unsupported {binding_key}={role_binding!r}; expected one of: "
+                f"{', '.join(_ROLE_LLM_BINDINGS)}"
+            )
         role_model = get_env_value(model_key, None, special_none=True)
         role_host = get_env_value(host_key, None, special_none=True)
         role_apikey = get_env_value(apikey_key, None, special_none=True)
