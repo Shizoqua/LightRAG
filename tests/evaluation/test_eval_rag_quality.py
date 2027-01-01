@@ -532,9 +532,7 @@ async def test_run_completes_and_writes_valid_json_when_metrics_are_nan(
     )
 
 
-async def test_blank_numeric_settings_fall_back_to_their_defaults(
-    tmp_path, monkeypatch
-):
+async def test_blank_settings_fall_back_to_their_defaults(tmp_path, monkeypatch):
     """A setting left present but empty (``KEY=`` in .env/Compose) is unset.
 
     The four numeric settings were read with ``int(os.getenv(...))``, so a
@@ -542,7 +540,9 @@ async def test_blank_numeric_settings_fall_back_to_their_defaults(
     EVAL_MAX_CONCURRENT when the run started. The tests above bypass
     ``__init__`` and stub ``generate_rag_response``, so only this one reads
     all four. A blank judge model selects the default judge, sent with the
-    reasoning_effort it needs to accept RAGAS's temperature.
+    reasoning_effort it needs to accept RAGAS's temperature. A blank embedding
+    model and LIGHTRAG_API_URL were passed on as empty strings: every
+    embedding request named no model and every query had no URL scheme.
     """
     for key in (
         "EVAL_LLM_MAX_RETRIES",
@@ -551,17 +551,22 @@ async def test_blank_numeric_settings_fall_back_to_their_defaults(
         "EVAL_MAX_CONCURRENT",
         "EVAL_LLM_MODEL",
         "EVAL_LLM_REASONING_EFFORT",
+        "EVAL_EMBEDDING_MODEL",
+        "LIGHTRAG_API_URL",
     ):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("EVAL_LLM_BINDING_API_KEY", "test-key")
 
     llm_kwargs = {}
+    embedding_kwargs = {}
     query_payloads = []
+    query_urls = []
 
     def fake_chat_openai(**kwargs):
         llm_kwargs.update(kwargs)
 
     def lightrag_api(request):
+        query_urls.append(str(request.url))
         query_payloads.append(json.loads(request.content))
         return httpx.Response(
             200,
@@ -576,7 +581,10 @@ async def test_blank_numeric_settings_fall_back_to_their_defaults(
     monkeypatch.setattr(module, "RAGAS_AVAILABLE", True)
     monkeypatch.setattr(module, "ChatOpenAI", fake_chat_openai, raising=False)
     monkeypatch.setattr(
-        module, "OpenAIEmbeddings", lambda **kwargs: None, raising=False
+        module,
+        "OpenAIEmbeddings",
+        lambda **kwargs: embedding_kwargs.update(kwargs),
+        raising=False,
     )
     monkeypatch.setattr(module, "LangchainLLMWrapper", lambda **kwargs: None)
     # run() builds its own HTTP client: answer its requests in process.
@@ -595,9 +603,7 @@ async def test_blank_numeric_settings_fall_back_to_their_defaults(
         encoding="utf-8",
     )
 
-    evaluator = RAGEvaluator(
-        test_dataset_path=dataset_path, rag_api_url="http://lightrag.test"
-    )
+    evaluator = RAGEvaluator(test_dataset_path=dataset_path)
     summary = await evaluator.run()
 
     assert (llm_kwargs["max_retries"], llm_kwargs["request_timeout"]) == (5, 180)
@@ -605,6 +611,8 @@ async def test_blank_numeric_settings_fall_back_to_their_defaults(
         "gpt-6-luna",
         "none",
     )
+    assert embedding_kwargs["model"] == "text-embedding-3-large"
+    assert query_urls == ["http://localhost:9621/query"]
     assert [payload["top_k"] for payload in query_payloads] == [10]
     assert summary["benchmark_stats"]["successful_tests"] == 1
 

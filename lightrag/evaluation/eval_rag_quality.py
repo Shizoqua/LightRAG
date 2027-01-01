@@ -79,6 +79,8 @@ warnings.filterwarnings(
 # names another effort.
 DEFAULT_EVAL_LLM_MODEL = "gpt-6-luna"
 DEFAULT_EVAL_LLM_REASONING_EFFORT = "none"
+DEFAULT_EVAL_EMBEDDING_MODEL = "text-embedding-3-large"
+DEFAULT_RAG_API_URL = "http://localhost:9621"
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -237,8 +239,10 @@ class RAGEvaluator:
             or os.getenv("EVAL_LLM_BINDING_API_KEY")
             or os.getenv("OPENAI_API_KEY")
         )
-        eval_embedding_model = os.getenv(
-            "EVAL_EMBEDDING_MODEL", "text-embedding-3-large"
+        # A blank value (KEY= in .env or Compose) selects the default, as for
+        # EVAL_LLM_MODEL, instead of sending an empty model name.
+        eval_embedding_model = (
+            os.getenv("EVAL_EMBEDDING_MODEL") or DEFAULT_EVAL_EMBEDDING_MODEL
         )
         # Fallback chain: EVAL_EMBEDDING_BINDING_HOST -> EVAL_LLM_BINDING_HOST -> None
         eval_embedding_base_url = os.getenv("EVAL_EMBEDDING_BINDING_HOST") or os.getenv(
@@ -288,7 +292,7 @@ class RAGEvaluator:
             self.eval_llm = base_llm
 
         if rag_api_url is None:
-            rag_api_url = os.getenv("LIGHTRAG_API_URL", "http://localhost:9621")
+            rag_api_url = os.getenv("LIGHTRAG_API_URL") or DEFAULT_RAG_API_URL
 
         self.rag_api_url = rag_api_url.rstrip("/")
         self.results_dir = Path(__file__).parent / "results"

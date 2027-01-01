@@ -353,7 +353,7 @@ RAGAS sets the judge's temperature to 0.01. OpenAI reasoning models such as `gpt
 
 The default judge used to be `gpt-4o-mini`, which OpenAI shuts down on January 14, 2027. A different judge model produces different scores, so do not compare results from runs that used different judges.
 
-A numeric setting left blank (`KEY=` in `.env` or Compose) uses its default; a value that is not an integer logs a warning and uses the default.
+A setting left blank (`KEY=` in `.env` or Compose) uses its default, including the two model names and `LIGHTRAG_API_URL`; a numeric value that is not an integer logs a warning and uses the default.
 
 ### Usage Examples
 
