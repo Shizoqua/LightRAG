@@ -858,6 +858,27 @@ _CONTENT_TRUNCATION_MARKER = (
 )
 
 
+def _row_trim_json_rows(content: str, budget: int, tokenizer: Tokenizer) -> str | None:
+    """Return the head rows of a bare JSON 2-D array that fit ``budget``.
+
+    A ``format="json"`` sidecar table stores its body as the array itself,
+    with no ``<table>`` wrapper. ``None`` when ``content`` is not a JSON
+    list or not even its first row fits.
+    """
+    try:
+        rows = json.loads(content)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    return _largest_fitting_row_prefix(
+        len(rows),
+        lambda k: json.dumps(rows[:k], ensure_ascii=False),
+        budget,
+        tokenizer,
+    )
+
+
 def _trim_content_inner(
     content: str,
     *,
@@ -875,6 +896,11 @@ def _trim_content_inner(
             # Budget too small for a valid <table> wrapper; trim body text only
             # so we never emit a partial opening tag.
             return _char_trim_trailing(match.group("body"), budget, tokenizer)
+        # A character cut can end inside a cell and leave a shorter value
+        # that reads as real data ("123586" -> "123").
+        trimmed = _row_trim_json_rows(content, budget, tokenizer)
+        if trimmed is not None:
+            return trimmed
     return _char_trim_trailing(content, budget, tokenizer)
 
 
@@ -896,8 +922,10 @@ def trim_content_to_budget(
       - ``tables`` (``<table>…</table>`` wrapped): row-aware trim via
         :func:`_row_trim_table_trailing` (keep head rows / first k <tr>);
         falls back to ``_char_fallback_*`` (still ``<table>``-wrapped) when
-        no single row fits.  Non-``<table>`` content falls through to char
-        trim from the tail.
+        no single row fits.  A bare JSON 2-D array (the body of a
+        ``format="json"`` sidecar item) keeps its first k rows.  Other
+        content, or an array whose first row alone overflows, falls through
+        to char trim from the tail.
       - ``equations`` / other: :func:`_char_trim_trailing` (keep head chars).
 
     A trailing HTML-comment marker is appended *outside* the ``<table>``

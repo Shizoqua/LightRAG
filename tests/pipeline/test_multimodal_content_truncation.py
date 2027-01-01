@@ -10,6 +10,7 @@ import re
 import pytest
 
 from lightrag.multimodal_context import trim_content_to_budget
+from lightrag.table_markup import parse_table_tag
 from lightrag.utils import Tokenizer, TokenizerInterface
 
 
@@ -43,24 +44,31 @@ def test_short_content_passes_through():
 
 
 @pytest.mark.offline
-def test_table_json_row_trim_keeps_head():
+@pytest.mark.parametrize("wrapped", [True, False], ids=["table-tag", "sidecar-body"])
+def test_table_json_row_trim_keeps_head(wrapped):
+    # A format="json" sidecar item stores the bare array (no <table> wrapper);
+    # it must be cut between rows too, never inside a cell.
     tok = _tokenizer()
     rows = [[f"r{i}c0", f"r{i}c1"] for i in range(10)]
-    content = '<table id="t-json" format="json">' + json.dumps(rows) + "</table>"
+    body = json.dumps(rows)
+    content = f'<table id="t-json" format="json">{body}</table>' if wrapped else body
     out, was_trimmed = trim_content_to_budget(
         content, kind="tables", max_tokens=150, tokenizer=tok
     )
     assert was_trimmed is True
-    assert "<table " in out
-    assert "</table>" in out
-    # First row preserved, last row dropped.
-    assert "r0c0" in out
-    assert "r9c0" not in out
-    # Marker present and outside </table>.
-    table_close = out.rfind("</table>")
+    # Marker present and after the kept table.
     marker_match = _MARKER_RE.search(out)
     assert marker_match is not None
-    assert marker_match.start() > table_close
+    kept_text = out[: marker_match.start()].rstrip()
+    if not wrapped:
+        kept_text = f'<table format="json">{kept_text}</table>'
+    parsed = parse_table_tag(kept_text)
+    # None: no <table> wrapper where there was one, or a body cut mid-JSON.
+    assert parsed is not None
+    kept = parsed[1]
+    # Whole head rows only: first row preserved, last row dropped.
+    assert 0 < len(kept) < len(rows)
+    assert kept == rows[: len(kept)]
     assert len(tok.encode(out)) <= 150
 
 
