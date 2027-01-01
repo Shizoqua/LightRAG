@@ -1,4 +1,4 @@
-"""Empty CHUNK_V_BUFFER_SIZE must not crash default_chunker_config."""
+"""Blank CHUNK_V_* knobs must fall back to their defaults in default_chunker_config."""
 
 from __future__ import annotations
 
@@ -9,16 +9,27 @@ from lightrag.parser.routing import default_chunker_config
 
 @pytest.mark.offline
 @pytest.mark.parametrize(
-    "env_value",
+    ("env_name", "slot", "default"),
     [
-        "",
+        ("CHUNK_V_BUFFER_SIZE", "buffer_size", 1),
+        # Passed through, "" fails every V document at chunk time.
+        (
+            "CHUNK_V_BREAKPOINT_THRESHOLD_TYPE",
+            "breakpoint_threshold_type",
+            "percentile",
+        ),
     ],
 )
-def test_empty_chunk_v_buffer_size_falls_back(
-    env_value: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("env_value", ["", "  "])
+def test_blank_chunk_v_env_falls_back(
+    env_name: str,
+    slot: str,
+    default: object,
+    env_value: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CHUNK_V_BUFFER_SIZE", env_value)
-    assert default_chunker_config()["semantic_vector"]["buffer_size"] == 1
+    monkeypatch.setenv(env_name, env_value)
+    assert default_chunker_config()["semantic_vector"][slot] == default
 
 
 @pytest.mark.offline

@@ -612,9 +612,12 @@ def default_chunker_config() -> dict[str, Any]:
             "separators": env_r_separators(),
         },
         "semantic_vector": {
-            "breakpoint_threshold_type": os.getenv(
-                "CHUNK_V_BREAKPOINT_THRESHOLD_TYPE", "percentile"
-            ),
+            # A blank slot (``KEY=`` in .env / Compose) means unset, as for the
+            # other CHUNK_V_* knobs; passed through, "" fails every V document.
+            "breakpoint_threshold_type": (
+                os.getenv("CHUNK_V_BREAKPOINT_THRESHOLD_TYPE") or ""
+            ).strip()
+            or "percentile",
             "breakpoint_threshold_amount": parse_optional_float(
                 os.getenv("CHUNK_V_BREAKPOINT_THRESHOLD_AMOUNT")
             ),
