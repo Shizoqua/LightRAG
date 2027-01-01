@@ -255,6 +255,11 @@ def _extract_error_detail(payload: Any, fallback_text: str) -> str:
                 return joined[:_ERROR_BODY_PREVIEW_CHARS]
         if detail is not None:
             return str(detail)[:_ERROR_BODY_PREVIEW_CHARS]
+    # /query/data refuses with its own envelope, not FastAPI's "detail".
+    if isinstance(payload, dict) and payload.get("status") == "failure":
+        message = payload.get("message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()[:_ERROR_BODY_PREVIEW_CHARS]
     text = fallback_text.strip()
     return text[:_ERROR_BODY_PREVIEW_CHARS] if text else "no error detail provided"
 

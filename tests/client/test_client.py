@@ -545,8 +545,19 @@ async def test_client_maps_http_and_timeout_errors_and_respects_external_session
     async def handle_bad_json(_request: web.Request) -> web.Response:
         return web.Response(text="not-json", status=200, content_type="text/plain")
 
-    async def handle_empty(_request: web.Request) -> web.Response:
-        return web.Response(status=200)
+    async def handle_query_data(request: web.Request) -> web.Response:
+        if (await request.json())["query"] != "refused":
+            return web.Response(status=200)
+        # The envelope the server's validation handler uses for /query/data.
+        return web.json_response(
+            {
+                "status": "failure",
+                "message": "Validation error: body -> top_k: Input should be >= 1",
+                "data": {},
+                "metadata": {},
+            },
+            status=400,
+        )
 
     async def handle_bad_gateway(_request: web.Request) -> web.Response:
         return web.Response(status=502, body=b"upstream: caf\xe9")
@@ -554,7 +565,7 @@ async def test_client_maps_http_and_timeout_errors_and_respects_external_session
     app = web.Application()
     app.router.add_get("/health", handle_401)
     app.router.add_post("/query", handle_422)
-    app.router.add_post("/query/data", handle_empty)
+    app.router.add_post("/query/data", handle_query_data)
     app.router.add_get("/documents/status_counts", handle_bad_json)
     app.router.add_get("/documents/pipeline_status", handle_bad_gateway)
 
@@ -577,6 +588,14 @@ async def test_client_maps_http_and_timeout_errors_and_respects_external_session
                 await client.retrieve("hello")
             assert empty.value.status == 200
             assert empty.value.path == "/query/data"
+
+            with pytest.raises(LightRAGAPIError) as refused:
+                await client.retrieve("refused")
+            assert refused.value.status == 400
+            assert (
+                refused.value.detail
+                == "Validation error: body -> top_k: Input should be >= 1"
+            )
 
             with pytest.raises(LightRAGAPIError) as gateway:
                 await client.get_pipeline_status()
