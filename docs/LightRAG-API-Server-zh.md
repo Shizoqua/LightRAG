@@ -562,7 +562,7 @@ server {
     }
 
     # 流式端点：LLM 响应流式传输
-    location ~ ^/(query/stream|api/chat|api/generate) {
+    location ~ ^/(query/stream|api/chat|api/generate|v1/chat/completions) {
         gzip off;  # 禁用流式响应的压缩
 
         proxy_pass http://localhost:9621;

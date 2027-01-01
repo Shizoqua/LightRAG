@@ -562,7 +562,7 @@ server {
     }
 
     # Streaming endpoints: LLM response streaming
-    location ~ ^/(query/stream|api/chat|api/generate) {
+    location ~ ^/(query/stream|api/chat|api/generate|v1/chat/completions) {
         gzip off;  # Disable compression for streaming responses
 
         proxy_pass http://localhost:9621;
