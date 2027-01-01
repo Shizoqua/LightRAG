@@ -157,8 +157,18 @@ async def hf_model_if_cache(
     system_prompt=None,
     history_messages=[],
     enable_cot: bool = False,
+    image_inputs: list | None = None,
     **kwargs,
 ) -> str:
+    if image_inputs:
+        # Leftover kwargs are discarded below, so an image would otherwise be
+        # dropped without a trace and the model would describe a picture it
+        # never received.
+        raise NotImplementedError(
+            "hf binding does not support image_inputs; configure a "
+            "vision-capable VLM provider (openai/azure_openai/gemini/bedrock/"
+            "ollama/anthropic) for the VLM role."
+        )
     if enable_cot:
         logger.debug(
             "enable_cot=True is not supported for Hugging Face local models and will be ignored."
@@ -331,6 +341,10 @@ async def hf_model_complete(
     - If callers pass ``response_format``, it is stripped before generation.
     - Deprecated ``keyword_extraction`` and ``entity_extraction`` booleans are
       accepted only as compatibility shims; they emit warnings and are ignored.
+
+    Vision note:
+    - This adapter does not support image inputs. Passing a non-empty
+      ``image_inputs`` raises :class:`NotImplementedError`.
     """
     # HuggingFace local inference has no JSON mode; drop response_format and
     # warn when legacy shim flags are set.
