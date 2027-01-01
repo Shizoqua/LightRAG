@@ -1,6 +1,7 @@
 """LoLLMs errors must raise, never become model output: HTTP error statuses,
 and the HTTP 200 JSON bodies the server sends for its own generation failures.
-Embedding requests send the key as a Bearer token.
+Embedding requests send the key as a Bearer token, and a blank ``base_url``
+reaches the default server.
 
 Driven through a real local server so the status check is the session's own.
 Success paths are covered elsewhere: non-streaming generation by
@@ -15,6 +16,7 @@ from aiohttp import ClientResponseError, web
 from aiohttp.test_utils import TestServer
 from tenacity import wait_none
 
+from lightrag.llm import lollms as lollms_module
 from lightrag.llm.lollms import (
     InvalidResponseError,
     lollms_embed,
@@ -104,6 +106,21 @@ async def test_embedding_raises_before_parsing_the_body(
 
     assert exc_info.value.status == 503
     assert auth_headers == [expected_authorization]
+
+
+@pytest.mark.parametrize("blank", ["", "  "], ids=["empty", "whitespace"])
+async def test_blank_base_url_reaches_the_default_server(monkeypatch, blank):
+    """``LLM_BINDING_HOST=`` / ``EMBEDDING_BINDING_HOST=`` mean the default
+    server, as for the other bindings, not the relative URL ``/lollms_*``."""
+    body = '{"vector": [1.0, 2.0]}'
+    async with _error_server(200, body) as (base_url, auth_headers):
+        monkeypatch.setattr(lollms_module, "DEFAULT_LOLLMS_HOST", base_url)
+        assert await _generate(blank, stream=False) == body
+        assert await _generate(blank, stream=True) == body
+        embeddings = await lollms_embed.func(["hello"], base_url=blank)
+
+    assert embeddings.tolist() == [[1.0, 2.0]]
+    assert len(auth_headers) == 3
 
 
 async def _generate(base_url, stream):

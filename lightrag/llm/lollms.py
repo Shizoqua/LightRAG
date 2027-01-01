@@ -32,6 +32,21 @@ from lightrag.utils import (
 )
 
 
+DEFAULT_LOLLMS_HOST = "http://localhost:9600"
+
+
+def _lollms_url(base_url: Any, endpoint: str) -> str:
+    """``endpoint`` under ``base_url``, or under the default server when blank.
+
+    A blank ``base_url`` is the env template's "leave empty" spelling
+    (``LLM_BINDING_HOST=``) for the default endpoint, as for the other
+    bindings; it would otherwise become the relative URL ``/<endpoint>``.
+    """
+    if base_url is None or not str(base_url).strip():
+        base_url = DEFAULT_LOLLMS_HOST
+    return f"{str(base_url).rstrip('/')}/{endpoint}"
+
+
 class InvalidResponseError(RuntimeError):
     """Raised when lollms answers ``/lollms_generate`` with HTTP 200 but no completion."""
 
@@ -90,13 +105,14 @@ async def lollms_model_if_cache(
     system_prompt=None,
     history_messages=[],
     enable_cot: bool = False,
-    base_url="http://localhost:9600",
+    base_url=DEFAULT_LOLLMS_HOST,
     image_inputs: list[Any] | None = None,
     **kwargs,
 ) -> Union[str, AsyncIterator[str]]:
     """Client implementation for lollms generation.
 
     The server ``base_url`` may include a path prefix with or without a trailing slash.
+    A blank one means ``DEFAULT_LOLLMS_HOST``.
 
     Structured output note:
     - This adapter does not support OpenAI-style ``response_format`` JSON mode.
@@ -209,7 +225,7 @@ async def lollms_model_if_cache(
     if timeout is not None:
         session_kwargs["timeout"] = aiohttp.ClientTimeout(total=timeout)
 
-    generate_url = f"{str(base_url).rstrip('/')}/lollms_generate"
+    generate_url = _lollms_url(base_url, "lollms_generate")
     if stream:
 
         async def inner():
@@ -272,7 +288,7 @@ async def lollms_model_complete(
     embedding_dim=1024, max_token_size=8192, model_name="lollms_embedding_model"
 )
 async def lollms_embed(
-    texts: List[str], embed_model=None, base_url="http://localhost:9600", **kwargs
+    texts: List[str], embed_model=None, base_url=DEFAULT_LOLLMS_HOST, **kwargs
 ) -> np.ndarray:
     """
     Generate embeddings for a list of texts using lollms server.
@@ -280,7 +296,8 @@ async def lollms_embed(
     Args:
         texts: List of strings to embed
         embed_model: Model name (not used directly as lollms uses configured vectorizer)
-        base_url: URL of the lollms server, with or without a trailing slash
+        base_url: URL of the lollms server, with or without a trailing slash;
+            blank means ``DEFAULT_LOLLMS_HOST``
         **kwargs: Additional arguments passed to the request. A ``timeout``
             (seconds) here is the session's total timeout; without one,
             LightRAG's ``default_embedding_timeout`` applies inside a LightRAG
@@ -303,7 +320,7 @@ async def lollms_embed(
     timeout = embedding_timeout(kwargs.pop("timeout", None))
     if timeout is not None:
         session_kwargs["timeout"] = aiohttp.ClientTimeout(total=timeout)
-    embed_url = f"{str(base_url).rstrip('/')}/lollms_embed"
+    embed_url = _lollms_url(base_url, "lollms_embed")
     async with aiohttp.ClientSession(**session_kwargs) as session:
         embeddings = []
         for text in texts:
