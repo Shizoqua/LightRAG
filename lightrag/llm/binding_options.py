@@ -39,8 +39,8 @@ class _Unset:
 _UNSET = _Unset()
 
 
-def _parse_role_json(env_name: str, raw: str, field_type: Any) -> Any:
-    """Parse a JSON role override, or warn and return ``_UNSET``."""
+def _parse_json_option(env_name: str, raw: str, field_type: Any) -> Any:
+    """Parse a JSON option value, or warn and return ``_UNSET``."""
     expected = dict if field_type is dict else list
     try:
         parsed = json.loads(raw)
@@ -56,6 +56,20 @@ def _parse_role_json(env_name: str, raw: str, field_type: Any) -> Any:
         _UNSET,
     )
     return _UNSET
+
+
+def _json_env_default(env_name: str, field_type: Any) -> Any:
+    """The argparse default of a base-level JSON option read from ``env_name``.
+
+    Unset or blank (``KEY=`` in .env/Compose) is ``argparse.SUPPRESS`` without
+    a warning. A value that is not valid JSON of the right shape warns, as a
+    role override does, and is unset too.
+    """
+    raw = get_env_value(env_name, None)
+    if raw is None or not raw.strip():
+        return argparse.SUPPRESS
+    parsed = _parse_json_option(env_name, raw, field_type)
+    return argparse.SUPPRESS if parsed is _UNSET else parsed
 
 
 def _resolve_optional_type(field_type: Any) -> Any:
@@ -223,13 +237,7 @@ class BindingOptions:
                     except json.JSONDecodeError as e:
                         raise argparse.ArgumentTypeError(f"Invalid JSON: {e}")
 
-                # Get environment variable with JSON parsing
-                env_value = get_env_value(f"{arg_item['env_name']}", argparse.SUPPRESS)
-                if env_value is not argparse.SUPPRESS:
-                    try:
-                        env_value = json_list_parser(env_value)
-                    except argparse.ArgumentTypeError:
-                        env_value = argparse.SUPPRESS
+                env_value = _json_env_default(arg_item["env_name"], list)
 
                 group.add_argument(
                     f"--{arg_item['argname']}",
@@ -251,13 +259,7 @@ class BindingOptions:
                     except json.JSONDecodeError as e:
                         raise argparse.ArgumentTypeError(f"Invalid JSON: {e}")
 
-                # Get environment variable with JSON parsing
-                env_value = get_env_value(f"{arg_item['env_name']}", argparse.SUPPRESS)
-                if env_value is not argparse.SUPPRESS:
-                    try:
-                        env_value = json_dict_parser(env_value)
-                    except argparse.ArgumentTypeError:
-                        env_value = argparse.SUPPRESS
+                env_value = _json_env_default(arg_item["env_name"], dict)
 
                 group.add_argument(
                     f"--{arg_item['argname']}",
@@ -538,7 +540,7 @@ class BindingOptions:
             if field_type in (bool, int, float):
                 parsed = get_env_value(role_env, _UNSET, field_type)
             elif field_type in (list, List[str], dict):
-                parsed = _parse_role_json(role_env, env_raw, field_type)
+                parsed = _parse_json_option(role_env, env_raw, field_type)
             elif field_type is str:
                 parsed = env_raw if env_raw.strip() else _UNSET
             else:

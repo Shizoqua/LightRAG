@@ -92,13 +92,13 @@ option set by design).
 | dict | JSON object, e.g. `'{"reasoning": {"enabled": false}}'` | Quote it in `.env` / the shell. |
 | str | verbatim | A non-blank value is sent exactly as written, surrounding whitespace included. An empty or whitespace-only value (`OPENAI_LLM_SERVICE_TIER=`) leaves the option unset, and an empty role override (`EXTRACT_OPENAI_LLM_REASONING_EFFORT=`) keeps the base option: it does not clear it (see [Keep a provider option out of one role](#keep-a-provider-option-out-of-one-role)). |
 
-Malformed JSON behaves differently by scope, which matters when debugging:
+Malformed JSON (not JSON, or a valid JSON value of the wrong shape) logs a warning
+naming the variable and is ignored; what applies instead depends on the scope:
 
 - **Base level** (`OPENAI_LLM_EXTRA_BODY=not json`): the option is dropped and the
-  server starts as if it were unset.
-- **Role level** (`QUERY_OPENAI_LLM_EXTRA_BODY=not json`, or a valid JSON value of the
-  wrong shape): a warning names the variable and the override is ignored, so the role
-  keeps the base option (same provider) or the provider default (cross provider).
+  server starts as if it were unset. An empty value is dropped without a warning.
+- **Role level** (`QUERY_OPENAI_LLM_EXTRA_BODY=not json`): the role keeps the base
+  option (same provider) or the provider default (cross provider).
 
 ## 2. Coverage matrix
 

@@ -184,6 +184,16 @@ def test_cli_bool_option_rejects_typo(monkeypatch, capsys):
         # A blank str option would otherwise send e.g. service_tier="".
         ("OPENAI_LLM_SERVICE_TIER", "", "openai_llm_service_tier", False),
         ("OPENAI_LLM_REASONING_EFFORT", " \t", "openai_llm_reasoning_effort", False),
+        # Malformed JSON used to be dropped without a word, unlike a role
+        # override, so a typo in EXTRA_BODY went unnoticed.
+        (
+            "OPENAI_LLM_EXTRA_BODY",
+            '{"chat_template_kwargs": {}',
+            "openai_llm_extra_body",
+            True,
+        ),
+        ("OPENAI_LLM_STOP", '"END"', "openai_llm_stop", True),
+        ("OPENAI_LLM_EXTRA_BODY", "", "openai_llm_extra_body", False),
     ],
     ids=[
         "bool",
@@ -194,6 +204,9 @@ def test_cli_bool_option_rejects_typo(monkeypatch, capsys):
         "int-blank",
         "str-empty",
         "str-whitespace",
+        "json-invalid",
+        "json-wrong-shape",
+        "json-blank",
     ],
 )
 def test_env_option_that_does_not_parse_keeps_binding_default(
